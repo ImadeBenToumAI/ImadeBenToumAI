@@ -5,6 +5,7 @@ import { isoWeek, weekUrl } from '../hooks/ping'
 import { parseActions } from '../hooks/local'
 import { iterate, runCost, silentRuns, parseTree, proofScore, blockers, addReview, decide, altitudeBrief, arrival, assumedRate, compactByDefault, autoTarget, autoBatch, calibration, expectedEnd, parseReport, prune, rankChildren, spread, costEstimate, current, depths, emptyTree, eta, merge, minutes, nextOpen, nodeRef, outline, progress, renderSvg, upsert, globRe, inScope, handoffLine, scopesOverlap, proofPaths, errorSignature, adviceAsk, slimForPage,
   applyPhases, activePhase, phaseProgress, readyOpen, stageOf,
+  taskGateReason, needsChoices, parseChoices, choicesPrompt,
 } from '../hooks/tree'
 
 const T0 = '2026-10-18T00:00:00.000Z'
@@ -420,7 +421,7 @@ test('a repeated error reads the same across runs; the advice names the advisor 
   expect(a).toBe(b)
   expect(errorSignature('all 12 tests passed')).toBeUndefined()
   expect(adviceAsk('n3', a!, 'opus')).toContain('Consult the advisor (opus)')
-  expect(adviceAsk('n3', a!, undefined)).toContain('model "opus"')
+  expect(adviceAsk('n3', a!, undefined)).toContain('model "fable"')
 })
 
 test('a tree too big for the page is sent lighter, step by step, and says so', () => {
@@ -465,4 +466,22 @@ test('phases: progress per phase, the active one worked first, what was skipped 
   expect(phaseProgress(t)[1]!.missing).toEqual(['verify', 'operate'])
   add({ id: 'c', stage: 'operate' })
   expect(phaseProgress(t)[1]).toMatchObject({ loop: true })
+})
+
+test('a native task tied to a node closes only once the node has proof', () => {
+  const t = { nodes: [{ id: 'n3', status: 'exploring' }, { id: 'n4', status: 'exploring', evidence: [{ check: 'x', result: 'ok' }] }] } as never
+  expect(taskGateReason(t, 'Build parser #n3')).toMatch(/Refused/)
+  expect(taskGateReason(t, 'Build parser #n4')).toBeUndefined()
+  expect(taskGateReason(t, 'Unrelated')).toBeUndefined()
+})
+
+test('a waiting node always gets two options, one recommended', () => {
+  expect(needsChoices({ id: 'n1', status: 'blocked' } as never)).toBe(true)
+  expect(needsChoices({ id: 'n1', status: 'exploring' } as never)).toBe(false)
+  expect(choicesPrompt({ id: 'n1', title: 'Pick a DB', status: 'blocked', blockedOn: 'your choice' } as never, 'Ship')).toMatch(/exactly two/)
+  const c = parseChoices('Here: [{"label":"Postgres","detail":"Safe, known."},{"label":"SQLite","detail":"Simpler, single node."}]')!
+  expect(c.length).toBe(2)
+  expect(c[0]!.recommended).toBe(true)
+  expect(parseChoices('[{"label":"only one","detail":"x"}]')).toBeUndefined()
+  expect(parseChoices('no json')).toBeUndefined()
 })
